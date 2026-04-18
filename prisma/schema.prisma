@@ -1,0 +1,298 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  INDEPENDENT
+  MEMBER
+  TRAINER
+  OWNER
+  ADMIN
+}
+
+enum MembershipStatus {
+  PENDING
+  ACTIVE
+  EXPIRED
+  SUSPENDED
+}
+
+model User {
+  id             String   @id @default(cuid())
+  email          String   @unique
+  passwordHash   String
+  name           String
+  phone          String?
+  role           Role     @default(INDEPENDENT)
+  profileImage   String?
+  isVerified     Boolean  @default(false)
+  otp            String?
+  otpExpiry      DateTime?
+  resetOtp       String?
+  resetOtpExpiry DateTime?
+  goalCalories   Float?
+  goalProtein    Float?
+  goalCarbs      Float?
+  goalFats       Float?
+  fitnessGoal    String?   // weight_loss | muscle_gain | maintenance | endurance | flexibility
+  targetWeight   Float?
+  activityLevel  String?
+  height         Float?
+  weight         Float?
+  age            Int?
+  gender         String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  gymId                String?
+  affiliatedGym        Gym?    @relation("GymTrainers", fields: [gymId], references: [id])
+
+  gym                  Gym?
+  memberships          Membership[]
+  mealPlansCreated     MealPlan[]        @relation("MealPlanCreator")
+  mealPlansReceived    MealPlan[]        @relation("MealPlanMember")
+  paymentRequests      PaymentRequest[]
+  trainerPayments      TrainerPayment[]  @relation("TrainerPaymentTrainer")
+  trainerPaymentsPaid  TrainerPayment[]  @relation("TrainerPaymentPayer")
+  progressPhotos       ProgressPhoto[]
+  trainerAssignments   TrainerAssignment[] @relation("TrainerAssignments")
+  memberAssignments    TrainerAssignment[] @relation("MemberAssignments")
+  dietEntries          DietEntry[]
+  progressEntries      ProgressEntry[]
+  workoutEntries       WorkoutEntry[]
+  aiSuggestions        AiSuggestion[]
+  trainerFeedbacks     TrainerFeedback[]
+  memberPayments       MemberPayment[]
+}
+
+model Gym {
+  id              String   @id @default(cuid())
+  name            String
+  address         String?
+  phone           String?
+  email           String?
+  location        String?
+  feeAmount       Float?
+  feeCurrency     String   @default("USD")
+  feeBillingCycle String   @default("monthly")
+  feeDueDay       Int?
+  logo            String?
+  description     String?
+  equipment       String[]
+  upiId           String?   // UPI ID for member payments (e.g. gym@upi)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  ownerId            String             @unique
+  owner              User               @relation(fields: [ownerId], references: [id])
+  memberships        Membership[]
+  trainerAssignments TrainerAssignment[]
+  memberPayments     MemberPayment[]
+  gymTrainers        User[]             @relation("GymTrainers")
+  paymentRequests    PaymentRequest[]
+  trainerPayments    TrainerPayment[]
+}
+
+model Membership {
+  id             String           @id @default(cuid())
+  status         MembershipStatus @default(ACTIVE)
+  membershipType String           @default("basic")
+  joinDate       DateTime         @default(now())
+  feePaidUntil   DateTime?
+  nextPaymentDue DateTime?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  userId String
+  gymId  String
+  user   User   @relation(fields: [userId], references: [id])
+  gym    Gym    @relation(fields: [gymId], references: [id])
+
+  @@unique([userId, gymId])
+}
+
+model TrainerAssignment {
+  id         String   @id @default(cuid())
+  assignedAt DateTime @default(now())
+  notes      String?
+
+  gymId     String
+  trainerId String
+  memberId  String
+  gym       Gym    @relation(fields: [gymId], references: [id])
+  trainer   User   @relation("TrainerAssignments", fields: [trainerId], references: [id])
+  member    User   @relation("MemberAssignments", fields: [memberId], references: [id])
+
+  @@unique([trainerId, memberId])
+}
+
+model DietEntry {
+  id                String   @id @default(cuid())
+  date              DateTime
+  mealType          String
+  foodName          String
+  quantity          String
+  calories          Float
+  protein           Float
+  carbs             Float
+  fat               Float
+  notes             String?
+  imageUrl          String?
+  sharedWithTrainer Boolean  @default(false)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  userId           String
+  user             User              @relation(fields: [userId], references: [id])
+  trainerFeedbacks TrainerFeedback[]
+}
+
+model TrainerFeedback {
+  id        String   @id @default(cuid())
+  message   String
+  rating    Int?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  dietEntryId String
+  trainerId   String
+  dietEntry   DietEntry @relation(fields: [dietEntryId], references: [id])
+  trainer     User      @relation(fields: [trainerId], references: [id])
+}
+
+model ProgressEntry {
+  id                 String   @id @default(cuid())
+  date               DateTime
+  weight             Float
+  bodyFatPercentage  Float?
+  chestMeasurement   Float?
+  waistMeasurement   Float?
+  hipsMeasurement    Float?
+  armMeasurement     Float?
+  thighMeasurement   Float?
+  notes              String?
+  photos             String[]
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id])
+}
+
+model WorkoutEntry {
+  id           String   @id @default(cuid())
+  date         DateTime
+  exerciseName String
+  sets         Int
+  reps         Int
+  weight       Float?
+  duration     Float?
+  intensity    String?
+  notes        String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id])
+}
+
+model MemberPayment {
+  id            String    @id @default(cuid())
+  amount        Float
+  currency      String    @default("USD")
+  paymentMethod String
+  status        String    @default("completed")
+  billingCycle  String
+  dueDate       DateTime
+  paidDate      DateTime?
+  notes         String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  memberId String
+  gymId    String
+  member   User   @relation(fields: [memberId], references: [id])
+  gym      Gym    @relation(fields: [gymId], references: [id])
+}
+
+model AiSuggestion {
+  id                String   @id @default(cuid())
+  type              String
+  prompt            String
+  response          String
+  foodName          String?
+  estimatedCalories Float?
+  mealType          String?
+  reason            String?
+  createdAt         DateTime @default(now())
+
+  userId String?
+  user   User?  @relation(fields: [userId], references: [id])
+}
+
+model MealPlan {
+  id          String    @id @default(cuid())
+  title       String
+  description String?
+  targetDate  DateTime?
+  meals       Json      // [{name, calories, protein, carbs, fats, mealType, notes}]
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  createdById String
+  memberId    String
+  gymId       String?
+  createdBy   User      @relation("MealPlanCreator", fields: [createdById], references: [id])
+  member      User      @relation("MealPlanMember", fields: [memberId], references: [id])
+}
+
+model PaymentRequest {
+  id          String    @id @default(cuid())
+  amount      Float
+  currency    String    @default("USD")
+  dueDate     DateTime?
+  status      String    @default("pending") // pending | paid | cancelled
+  notes       String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  gymId    String
+  memberId String
+  gym      Gym    @relation(fields: [gymId], references: [id])
+  member   User   @relation(fields: [memberId], references: [id])
+}
+
+model TrainerPayment {
+  id            String   @id @default(cuid())
+  amount        Float
+  currency      String   @default("USD")
+  paymentMethod String
+  notes         String?
+  status        String   @default("completed")
+  period        String?  // e.g. "April 2026"
+  paidDate      DateTime @default(now())
+  createdAt     DateTime @default(now())
+
+  gymId     String
+  trainerId String
+  paidById  String
+  gym       Gym    @relation(fields: [gymId], references: [id])
+  trainer   User   @relation("TrainerPaymentTrainer", fields: [trainerId], references: [id])
+  paidBy    User   @relation("TrainerPaymentPayer", fields: [paidById], references: [id])
+}
+
+model ProgressPhoto {
+  id        String   @id @default(cuid())
+  imageUrl  String
+  caption   String?
+  date      DateTime @default(now())
+  createdAt DateTime @default(now())
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id])
+}
